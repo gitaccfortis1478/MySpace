@@ -200,6 +200,19 @@ projects are not swept by this operation.
 
 ### ABO catalogue images
 
+For an incremental expansion, run from the repository root with the extracted
+ABO listings and small images in backend/data/external/abo:
+
+```powershell
+uv run --directory backend python -m formaos.catalogue.expand_abo --per-category 100 --stage data/external/abo-next
+```
+
+Use an empty staging directory. Inspect additions.csv and the validated merged
+CSV there. Set CATALOGUE_R2_LOCAL_FOLDER to @/backend/data/external/abo-next/images
+for scripts/upload-to-r2.py. Publish the merged CSV under backend/data/curated
+and redeploy the backend before seeding additions.csv into pgvector, so new
+products already have permitted image paths. No frontend rebuild is required.
+
 Upload the JPGs from `frontend/public/product-images/` into the private
 `myspace-abo-catalogue` bucket under the `product-images/` prefix. Use a
 bucket-scoped Object Read token on the Render backend and set
@@ -258,7 +271,7 @@ uv run python backend/formaos/catalogue/inspect_abo.py --input data/external/abo
 Create the starter curated catalogue:
 
 ```bash
-uv run python backend/formaos/catalogue/curate_abo_subset.py --input data/external/abo --output data/curated/abo_mvp_catalogue.csv --limit 200
+uv run --directory backend python -m formaos.catalogue.curate_abo_subset --per-category 100
 ```
 
 Validate the curated catalogue and create a price review queue:

@@ -122,7 +122,7 @@ def validate(path: Path) -> dict[str, object]:
             missing_images.append(item_id)
 
     blocking_failures = {
-        "row_count_out_of_range": not (150 <= len(rows) <= 300),
+        "row_count_out_of_range": len(rows) < 150,
         "duplicate_item_ids": duplicate_item_ids,
         "missing_required_columns": missing_required_columns,
         "missing_required_fields": missing_required_fields,

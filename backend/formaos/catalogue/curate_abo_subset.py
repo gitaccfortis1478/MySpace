@@ -13,7 +13,15 @@ from formaos.definitions import COMPARABLES
 
 
 ALLOWED_CATEGORIES = tuple(CATEGORIES)
-TARGET_COUNTS = {category: 15 for category in ALLOWED_CATEGORIES}
+DEFAULT_PER_CATEGORY = 100
+PRODUCT_CLASSES = {
+    "REFRIGERATOR": "refrigerator", "MICROWAVE_OVEN": "microwave",
+    "AIR_CONDITIONER": "air_conditioner", "ELECTRIC_FAN": "fan",
+    "TOILET": "toilet", "SINK": "basin", "BATHROOM_VANITY": "vanity",
+    "TOWEL_HOLDER": "towel_rack", "SHOWERHEAD": "shower",
+    "SAUTE_FRY_PAN": "utensil", "DUTCH_OVENS": "utensil",
+    "BAKING_PAN": "utensil", "SHEET_PAN": "utensil", "CUTLERY": "utensil",
+}
 
 
 def iter_records(root: Path):
@@ -109,13 +117,35 @@ def dimension_cm(record: dict[str, Any], key: str) -> float | None:
 
 
 def infer_category(record: dict[str, Any]) -> str | None:
-    types = set(product_types(record))
-    text = text_blob(record)
+    labels = product_types(record)
+    types = set(labels)
     title = normalize_text(english_value(record.get("item_name"))).lower()
+    if "REFRIGERATOR" in types and "cooler" in title:
+        return None
+    if "AIR_CONDITIONER" in types and re.search(r"cover|air cooler|ventilatore|replacement", title):
+        return None
+    if "SHOWERHEAD" in types and re.search(r"drain|strainer|filtration system|cartridge", title):
+        return None
+    for product_type in labels:
+        if product_type in PRODUCT_CLASSES:
+            return PRODUCT_CLASSES[product_type]
+    if types & {"BATHROOM_FIXTURE", "PLUMBING_FIXTURE", "HOME", "FURNITURE"}:
+        if re.search(r"\btowel (bar|holder|rack|rail|ring)\b", title) and "paper" not in title:
+            return "towel_rack"
+        if re.search(r"\b(showerhead|shower (head|combo|system|enclosure))\b", title):
+            return "shower"
+        if re.search(r"\b(bathroom vanity (unit|cabinet)|vanity with sink)\b", title):
+            return "vanity"
+        if re.search(r"\b(wash ?basin|vessel sink|bathroom sink|kitchen sink)\b", title) and not re.search(
+            r"faucet|tap|drain|filter|mat|rack|strainer|organizer|caddy|stopper", title
+        ):
+            return "basin"
+        if re.search(r"\b(one.piece toilet|two.piece toilet|water closet)\b", title):
+            return "toilet"
 
     if "PLANTER" in types or "planter" in title or "flower pot" in title:
         return "planter"
-    if "RUG" in types or "/rugs" in text or " area rug" in title:
+    if "RUG" in types or "/rugs" in text_blob(record) or " area rug" in title:
         return "rug"
     if "LIGHT_FIXTURE" in types and any(
         word in title for word in ("lamp", "sconce", "chandelier", "light", "lantern")
@@ -219,6 +249,9 @@ def to_row(record: dict[str, Any]) -> dict[str, str] | None:
     material = material_text(record)
     color = normalize_text(english_value(record.get("color")))
     image_id = str(record.get("main_image_id") or "")
+    if category in PRODUCT_CLASSES.values():
+        material = material or "Not specified"
+        color = color or "Not specified"
     if not title or not material or not color or not image_id:
         return None
 
@@ -249,15 +282,17 @@ def to_row(record: dict[str, Any]) -> dict[str, str] | None:
     }
 
 
-def curate(input_root: Path, limit: int) -> list[dict[str, str]]:
+def curate(input_root: Path, limit: int, per_category: int = DEFAULT_PER_CATEGORY) -> list[dict[str, str]]:
     buckets: dict[str, list[dict[str, str]]] = {category: [] for category in ALLOWED_CATEGORIES}
     seen: set[str] = set()
-    for record in iter_records(input_root):
+    for record in iter_records(input_root / "listings" if (input_root / "listings").exists() else input_root):
+        if not record.get("item_dimensions"):
+            continue
         row = to_row(record)
         if not row or row["item_id"] in seen:
             continue
         category = row["normalized_category"]
-        if len(buckets[category]) >= TARGET_COUNTS[category]:
+        if len(buckets[category]) >= per_category:
             continue
         buckets[category].append(row)
         seen.add(row["item_id"])
@@ -270,10 +305,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Curate a production-ready MVP furniture subset.")
     parser.add_argument("--input", default="data/external/abo")
     parser.add_argument("--output", default="data/curated/abo_mvp_catalogue.csv")
-    parser.add_argument("--limit", type=int, default=180)
+    parser.add_argument("--per-category", type=int, default=DEFAULT_PER_CATEGORY)
+    parser.add_argument("--limit", type=int)
     args = parser.parse_args()
 
-    rows = curate(Path(args.input), args.limit)
+    rows = curate(Path(args.input), args.limit or args.per_category * len(CATEGORIES), args.per_category)
     if len(rows) < 150:
         raise SystemExit(f"Only curated {len(rows)} rows; T5 requires at least 150.")
 
