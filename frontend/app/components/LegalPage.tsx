@@ -11,11 +11,11 @@ export function OperatorDetails() {
     <dl className={styles.details}>
       <dt>Website</dt><dd><a href="https://www.myspace.design">www.myspace.design</a></dd>
       <dt>Project creator</dt><dd>Anaya Chokhani</dd>
-      <dt>Legal operator</dt><dd>[***]</dd>
-      <dt>Business address</dt><dd>[***]</dd>
-      <dt>Grievance officer and designation</dt><dd>[***]</dd>
+      <dt>Legal operator and Grievance officer</dt><dd>Alok Chokhani</dd>
+      {/* <dt>Business address</dt><dd>[***]</dd> */}
+      {/* <dt>Grievance officer and designation</dt><dd>[***]</dd> */}
       <dt>Support, privacy and grievances</dt><dd><ContactEmail /></dd>
-      <dt>Phone</dt><dd>[***]</dd>
+      {/* <dt>Phone</dt><dd>[***]</dd> */}
     </dl>
   );
 }
