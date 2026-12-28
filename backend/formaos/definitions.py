@@ -55,6 +55,12 @@ CATEGORIES: dict[str, CategoryDefinition] = {
         comparable='Comparable Wakefit/IKEA India bed frame',
         price_multiplier=9000,
     ),
+    'mattress': CategoryDefinition(
+        footprint=lambda w, d: (min(w * .85, 210), min(d * .82, 200)),
+        placement='SW', zones=('SW',), terms=frozenset(['mattress', 'mattresses']),
+        price_band=(4500, 60000), dimension_band=(75, 230, 75, 230, 7, 50),
+        comparable='Indicative India mattress planning estimate', price_multiplier=18000,
+    ),
     'cabinet': CategoryDefinition(
         footprint=lambda width_cm, depth_cm: (min(width_cm * 0.45, 140), min(depth_cm * 0.22, 60)),
         placement='W',
@@ -165,6 +171,12 @@ CATEGORIES: dict[str, CategoryDefinition] = {
         comparable='Indicative India utensil planning estimate',
         price_multiplier=1000,
     ),
+    'faucet': CategoryDefinition(
+        footprint=lambda w, d: (min(w * .1, 20), min(d * .1, 20)),
+        placement='E', zones=('E', 'N'), terms=frozenset(['faucet', 'tap', 'basin mixer']),
+        price_band=(1000, 18000), dimension_band=(2, 60, 2, 60, 3, 65),
+        comparable='Indicative India basin faucet planning estimate', price_multiplier=16000,
+    ),
     'basin': CategoryDefinition(
         footprint=lambda width_cm, depth_cm: (min(width_cm * 0.3, 90), min(depth_cm * 0.25, 60)),
         placement='NE',
@@ -263,7 +275,9 @@ ROOM_DEFAULT_NEEDS = {'living_room': [{'category': 'sofa',
  'bedroom': [{'category': 'bed',
               'purpose': 'sleeping zone matched to the selected style',
               'priority': 1,
-              'budget_share': 0.38},
+              'budget_share': 0.26},
+             {'category': 'mattress', 'purpose': 'mattress fitted to the bed frame',
+              'priority': 1, 'budget_share': 0.12},
              {'category': 'storage',
               'purpose': 'wardrobe or drawer storage',
               'priority': 2,
@@ -399,9 +413,10 @@ ROOM_CATEGORY_TITLE_RULES = {('bedroom', 'storage'): ({'cabinet', 'wardrobe', 's
 ROOM_DEFAULT_NEEDS.update({
     "bathroom": [
         {"category": "toilet", "purpose": "toilet fixture respecting existing plumbing and clearance", "priority": 1, "budget_share": .24},
-        {"category": "basin", "purpose": "bathroom wash basin matched to existing water and waste points", "priority": 1, "budget_share": .12},
+        {"category": "basin", "purpose": "bathroom wash basin matched to existing water and waste points", "priority": 1, "budget_share": .09},
         {"category": "shower", "purpose": "shower fixture for a separated wet zone", "priority": 1, "budget_share": .22},
         {"category": "vanity", "purpose": "moisture-resistant vanity storage coordinated with the basin", "priority": 2, "budget_share": .20},
+        {"category": "faucet", "purpose": "bathroom faucet compatible with the basin and plumbing", "priority": 2, "budget_share": .03},
         {"category": "mirror", "purpose": "bathroom mirror above the basin", "priority": 2, "budget_share": .08},
         {"category": "towel_rack", "purpose": "towel storage within reach of the dry zone", "priority": 3, "budget_share": .04},
         {"category": "lamp", "purpose": "bathroom-rated task and ambient lighting suitable for wet locations", "priority": 3, "budget_share": .08},

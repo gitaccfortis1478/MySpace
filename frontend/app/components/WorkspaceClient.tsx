@@ -1762,7 +1762,10 @@ export function WorkspaceClient({ routeId }: { routeId?: string }) {
             <section className="ys-wizard-card">
               <h1>Could not open this project</h1>
               <p role="alert">{routeError}</p>
-              <Link href="/workspace">Back to workspace</Link>
+              <a href="/workspace" className="back-to-workspace">
+                <span className="back-to-workspace-arrow">←</span>
+                Back to workspace
+              </a>
             </section>
           ) : <>
             <div className="ys-stepper" aria-label="Design intake progress">

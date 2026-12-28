@@ -1443,9 +1443,9 @@ def test_invalid_brief_returns_stable_error_code() -> None:
 
 def test_unknown_design_routes_return_typed_errors() -> None:
     client = TestClient(app)
-    assert client.get("/api/design/missing").json()["detail"] == {"code": "not_found", "message": "Design not found. This project or design may have been deleted"}
-    assert client.get("/api/export/missing").json()["detail"] == {"code": "not_found", "message": "Design not found. This project or design may have been deleted"}
+    assert client.get("/api/design/missing").json()["detail"] == {"code": "not_found", "message": "Design not found. It may have been deleted."}
+    assert client.get("/api/export/missing").json()["detail"] == {"code": "not_found", "message": "Design not found. It may have been deleted."}
     assert client.post("/api/design/missing/revise", json={"message": "again"}).json()["detail"] == {
         "code": "not_found",
-        "message": "Design not found. This project or design may have been deleted",
+        "message": "Design not found. It may have been deleted.",
     }

@@ -739,7 +739,7 @@ def get_owned_design(design_id: str, request: Request, *, image_urls: bool = Fal
         if remote:
             return restore_images(remote, local)
     if local is None:
-        raise typed_error(404, "not_found", "Design not found. This project or design may have been deleted")
+        raise typed_error(404, "not_found", "Design not found. It may have been deleted.")
     return deepcopy(local)
 
 
