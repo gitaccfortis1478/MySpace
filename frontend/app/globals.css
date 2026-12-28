@@ -7001,3 +7001,35 @@ body:has(.ys-landing) .site-header {
   color: #655f59;
   cursor: not-allowed;
 }
+
+
+.back-to-workspace {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 22px;
+    background-color: #dc2626;
+    color: #ffffff;
+    text-decoration: none;
+    font-size: 15px;
+    font-weight: 600;
+    border-radius: 8px;
+    border: 1px solid #b91c1c;
+    transition: all 0.3s ease;
+    box-shadow: 0 3px 8px rgba(220, 38, 38, 0.2);
+}
+
+.back-to-workspace:hover {
+    background-color: #b91c1c;
+    box-shadow: 0 5px 14px rgba(220, 38, 38, 0.3);
+    transform: translateY(-2px);
+}
+
+.back-to-workspace:active {
+    transform: translateY(0);
+}
+
+.back-to-workspace-arrow {
+    font-size: 20px;
+    line-height: 1;
+}

@@ -1,5 +1,6 @@
 "use client";
 
+import { API_BASE } from "../apiBase";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
@@ -61,7 +62,7 @@ export function AccountMenu({ homeowner, onSave }: {
 
   async function signOut() {
     try {
-      const response = await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
+      const response = await fetch(API_BASE + "/api/auth/logout", { method: "POST", credentials: "include" });
       if (!response.ok) throw new Error();
       window.location.replace("/");
     } catch {
@@ -90,7 +91,7 @@ export function AccountMenu({ homeowner, onSave }: {
     setProfileSaving(true);
     setProfileError("");
     try {
-      const response = await fetch("/api/auth/profile", {
+      const response = await fetch(API_BASE + "/api/auth/profile", {
         credentials: "include",
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -166,7 +167,7 @@ export function AccountMenu({ homeowner, onSave }: {
         <div className="ys-account-removal">
           <strong>Delete account</strong>
           <p>Permanently remove your account and all your projects.</p>
-          <Link href="/delete-account" onClick={closeProfile}>Review account deletion →</Link>
+          <Link href="/delete-account" onClick={closeProfile}>Proceed to account deletion →</Link>
         </div>
       </dialog>
     </>

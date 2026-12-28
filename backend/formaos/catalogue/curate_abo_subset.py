@@ -120,6 +120,20 @@ def infer_category(record: dict[str, Any]) -> str | None:
     labels = product_types(record)
     types = set(labels)
     title = normalize_text(english_value(record.get("item_name"))).lower()
+    if types & {"MATTRESS", "HOME_BED_AND_BATH", "FURNITURE", "HOME", "BODY_POSITIONER"}:
+        if ("MATTRESS" in types or re.search(r"\bmattress\b", title)) and not re.search(
+            r"\b(pads?|protectors?|toppers?|covers?|foundation|frame|rollaway|air mattress|encasement|sheets?)\b", title
+        ):
+            return "mattress"
+    if types & {"FAUCET", "PLUMBING_FIXTURE", "BATHROOM_FIXTURE", "JANITORIAL_SUPPLY", "HOME"}:
+        bathroom = re.search(r"\b(bathroom|basin|lavatory|lavabo|salle de bain|ba[nñ]?o)\b", title)
+        fixture = "FAUCET" in types or re.search(r"\b(faucet|tap|mixer)\b", title)
+        if fixture and (bathroom or not title) and not re.search(
+            r"\b(kitchen|tub|bathtub|shower|replacement|filter|adapter|extension|cartridge|sprayer)\b", title
+        ):
+            return "faucet"
+        if fixture:
+            return None
     if "REFRIGERATOR" in types and "cooler" in title:
         return None
     if "AIR_CONDITIONER" in types and re.search(r"cover|air cooler|ventilatore|replacement", title):
