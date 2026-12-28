@@ -97,7 +97,7 @@ export default function DeleteAccountPage() {
         </label>
         {error && <p role="alert">{error}</p>}
         <div>
-          {!busy && <Link href="/">Keep my account</Link>}
+          {!busy && <Link href="/">Back</Link>}
           <button type="submit" disabled={busy || !matches || !confirmed}>{busy ? "Deleting account…" : "Permanently delete account"}</button>
         </div>
       </form>
