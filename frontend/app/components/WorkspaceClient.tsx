@@ -1761,7 +1761,7 @@ export function WorkspaceClient({ routeId }: { routeId?: string }) {
           {routeError ? (
             <section className="ys-wizard-card">
               <h1>Could not open this project</h1>
-              <p role="alert">{routeError}</p>
+              <p role="alert" style={{marginBottom: 10}}>{routeError}</p>
               <a href="/workspace" className="back-to-workspace">
                 <span className="back-to-workspace-arrow">←</span>
                 Back to workspace
