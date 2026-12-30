@@ -71,3 +71,6 @@ next-env.d.ts
 /outputs/
 /work/
 frontend/out/
+
+.openai
+.claude
