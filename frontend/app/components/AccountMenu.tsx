@@ -114,9 +114,13 @@ export function AccountMenu({ homeowner, onSave }: {
   }
 
   const photo = homeowner.picture;
+  const colors = ["#dfd5f4", "#cbe4fa", "#cfe7cf", "#f8d7bc", "#f5ced9", "#f5e6ac"];
+  const colorIndex = Array.from(homeowner.id).reduce((n, c) => (31 * n + c.charCodeAt(0)) >>> 0, 0) % colors.length;
   const avatar = photo && photo !== failedPhoto
     ? <img className="ys-user-avatar" src={photo} alt="" referrerPolicy="no-referrer" onError={() => setFailedPhoto(photo)} />
-    : <span className="ys-user-avatar" aria-hidden="true">{homeowner.name.slice(0, 1).toUpperCase()}</span>;
+    : <span className="ys-user-avatar" style={{backgroundColor: colors[colorIndex]}} aria-hidden="true">
+        {Array.from(homeowner.name.trim())[0]?.toUpperCase()}
+      </span>;
 
   return (
     <>

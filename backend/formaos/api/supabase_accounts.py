@@ -33,11 +33,24 @@ class SupabaseAuthStore:
             response.raise_for_status()
             return response.json() if response.content else None
         except (httpx.HTTPError, ValueError) as exc:
+            if (isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 409
+                    and path in {"rpc/yourspace_sign_in_google", "rpc/myspace_email_profile"}):
+                raise HTTPException(409, detail={"code": "account_conflict",
+                    "message": "Please use your original sign-in method."}) from None
             logger.warning("Supabase account request failed (%s %s): %s", method, path, type(exc).__name__)
             raise HTTPException(
                 503,
                 detail={"code": "account_store_unavailable", "message": "Account storage is temporarily unavailable."},
             ) from exc
+
+    def email_user(self, identity_id: str, *, register: bool) -> dict[str, str]:
+        rows = self._request("POST", "rpc/myspace_email_profile", json={
+            "identity_id": identity_id, "register_profile": register,
+        })
+        if not rows:
+            raise HTTPException(403, detail={"code": "profile_missing",
+                "message": "Please use your original sign-in method or contact support."})
+        return {field: rows[0][field] for field in PROFILE_FIELDS.split(",")}
 
     def google_user(self, claims: dict[str, Any]) -> dict[str, str]:
         subject = claims["sub"]

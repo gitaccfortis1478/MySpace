@@ -458,6 +458,8 @@ class ReviseRequest(BaseModel):
 
 
 class SignUpRequest(BaseModel):
+    terms_accepted: bool = Field(default=False, strict=True)
+    privacy_accepted: bool = Field(default=False, strict=True)
     name: str = Field(..., min_length=2, max_length=80)
     email: str = Field(..., min_length=5, max_length=160, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
     password: str = Field(..., min_length=8, max_length=128)
@@ -609,6 +611,10 @@ class ExportResponse(BaseModel):
 
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    if request.url.path.startswith("/api/auth/"):
+        return JSONResponse(status_code=422, content={"detail": {
+            "code": "invalid_auth_request", "message": "Check your sign-in details and try again.",
+        }})
     return JSONResponse(
         status_code=422,
         content={"detail": {"code": "invalid_brief", "message": "request validation failed", "errors": exc.errors()}},
@@ -1785,14 +1791,93 @@ def health() -> HealthResponse:
     return HealthResponse(status="ok")
 
 
-@app.post("/api/auth/signup", response_model=AuthResponse)
-def sign_up(payload: SignUpRequest, response: Response) -> AuthResponse:
-    raise typed_error(410, "google_signin_required", "Please continue with Google.")
+class EmailChallenge(BaseModel):
+    email: str = Field(min_length=5, max_length=160, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+
+
+class VerifyEmail(EmailChallenge):
+    code: str = Field(pattern=r"^[0-9]{6}$")
+    terms_accepted: bool = Field(strict=True)
+    privacy_accepted: bool = Field(strict=True)
+
+
+class PendingEmail(BaseModel):
+    status: str = "pending"
+
+
+def email_provider(request: Request, path: str, **body: str | dict) -> dict:
+    key = os.getenv("SUPABASE_PUBLISHABLE_KEY")
+    if os.getenv("MYSPACE_EMAIL_AUTH") != "1" or not key or not isinstance(auth_store, SupabaseAuthStore):
+        raise typed_error(410, "google_signin_required", "Please continue with Google.")
+    require_frontend_origin(request)
+    try:
+        result = httpx.post(f"{supabase_url.rstrip('/')}/auth/v1/{path}",
+                            headers={"apikey": key}, json=body, timeout=15)
+        if result.status_code == 429:
+            raise typed_error(429, "rate_limit", "Too many attempts. Please wait before trying again.")
+        if 400 <= result.status_code < 500:
+            if path in {"signup", "resend"}:
+                if result.json().get("error_code") == "user_already_exists":
+                    return {}
+                raise typed_error(400, "registration_failed", "Check your details or try signing in.")
+            message = "Invalid or expired code." if path == "verify" else "Check your email and password."
+            raise typed_error(400, "auth_failed", message)
+        result.raise_for_status()
+        return result.json()
+    except (httpx.HTTPError, ValueError):
+        raise typed_error(503, "email_unavailable", "Email sign-in is temporarily unavailable.") from None
+
+
+def check_agreements(payload: SignUpRequest | VerifyEmail) -> None:
+    if not payload.terms_accepted or not payload.privacy_accepted:
+        raise typed_error(422, "agreement_required", "Please accept both agreements.")
+
+
+@app.post("/api/auth/signup")
+def sign_up(payload: SignUpRequest, request: Request) -> PendingEmail:
+    if os.getenv("MYSPACE_EMAIL_AUTH") != "1":
+        raise typed_error(410, "google_signin_required", "Please continue with Google.")
+    check_agreements(payload)
+    if len(payload.name.strip()) < 2 or len(payload.password) < 15 or len(payload.password.encode()) > 72:
+        raise typed_error(422, "invalid_signup", "Use a full name and a password of at least 15 characters (72 bytes maximum).")
+    result = email_provider(request, "signup", email=payload.email.lower(), password=payload.password,
+                            data={"name": payload.name.strip()})
+    if result.get("access_token"):
+        raise typed_error(503, "confirmation_disabled", "Email verification is unavailable.")
+    return PendingEmail()
+
+
+@app.post("/api/auth/email/resend")
+def resend_email(payload: EmailChallenge, request: Request) -> PendingEmail:
+    email_provider(request, "resend", type="signup", email=payload.email.lower())
+    return PendingEmail()
+
+
+def email_session(result: dict, email: str, request: Request, response: Response, *, register=False) -> AuthResponse:
+    identity = result.get("user") or {}
+    if (not result.get("access_token") or not identity.get("email_confirmed_at")
+            or not identity.get("id") or identity.get("email", "").lower() != email.lower()):
+        raise typed_error(403, "unverified_email", "Verify your email to continue.")
+    user = auth_store.email_user(identity["id"], register=register)
+    auth_store.revoke(request.cookies.get(AUTH_COOKIE_NAME))
+    set_auth_cookie(response, auth_store.create_session(user["id"]))
+    response.delete_cookie(PHOTO_COOKIE, path="/api/auth/me")
+    response.headers["Cache-Control"] = "no-store"
+    return AuthResponse(user=AuthUser(**user))
+
+
+@app.post("/api/auth/email/verify")
+def verify_email(payload: VerifyEmail, request: Request, response: Response) -> AuthResponse:
+    check_agreements(payload)
+    result = email_provider(request, "verify", type="signup", email=payload.email.lower(), token=payload.code)
+    return email_session(result, payload.email, request, response, register=True)
 
 
 @app.post("/api/auth/login", response_model=AuthResponse)
-def log_in(payload: LoginRequest, response: Response) -> AuthResponse:
-    raise typed_error(410, "google_signin_required", "Please continue with Google.")
+def log_in(payload: LoginRequest, request: Request, response: Response) -> AuthResponse:
+    result = email_provider(request, "token?grant_type=password", email=payload.email.strip().lower(),
+                            password=payload.password)
+    return email_session(result, payload.email.strip(), request, response)
 
 
 class GoogleSignInRequest(BaseModel):
