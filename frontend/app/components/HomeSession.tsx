@@ -47,7 +47,7 @@ export function HomeAccount() {
   if (!user) return (
     <div>
       <Link className="ys-outline-button" href="/login">Log in</Link>
-      <Link className="ys-solid-button" href="/login">Get started</Link>
+      <Link className="ys-solid-button" href="/login?signup=1">Get started</Link>
     </div>
   );
   return <AccountMenu key={user.id} homeowner={user} onSave={setUser} />;

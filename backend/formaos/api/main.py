@@ -513,6 +513,7 @@ class HealthResponse(BaseModel):
 
 
 class AuthUser(BaseModel):
+    email_login: bool | None = None
     picture: str | None = None
     id: str
     name: str
@@ -1805,17 +1806,58 @@ class PendingEmail(BaseModel):
     status: str = "pending"
 
 
-def email_provider(request: Request, path: str, **body: str | dict) -> dict:
+def email_configured() -> bool:
+    key = os.getenv("SUPABASE_PUBLISHABLE_KEY", "").strip()
+    return bool(os.getenv("MYSPACE_EMAIL_AUTH") == "1" and key and key != supabase_secret
+                and not key.startswith("sb_secret_") and isinstance(auth_store, SupabaseAuthStore))
+
+
+@app.get("/api/auth/email/config")
+def email_config(response: Response) -> dict[str, bool]:
+    response.headers["Cache-Control"] = "no-store"
+    if not email_configured():
+        return {"enabled": False}
+    try:
+        settings = httpx.get(f"{supabase_url.rstrip('/')}/auth/v1/settings",
+                             headers={"apikey": os.environ["SUPABASE_PUBLISHABLE_KEY"]}, timeout=5)
+        settings.raise_for_status()
+        config = settings.json()
+        ready = (config.get("external", {}).get("email") is True
+                 and config.get("mailer_autoconfirm") is False and not config.get("disable_signup")
+                 and auth_store.email_challenge("", "signup", "ready"))
+        return {"enabled": ready}
+    except (HTTPException, httpx.HTTPError, ValueError):
+        return {"enabled": False}
+
+
+def email_provider(request: Request, path: str, *, access_token: str | None = None, **body: str | dict) -> dict:
     key = os.getenv("SUPABASE_PUBLISHABLE_KEY")
-    if os.getenv("MYSPACE_EMAIL_AUTH") != "1" or not key or not isinstance(auth_store, SupabaseAuthStore):
+    if not email_configured():
         raise typed_error(410, "google_signin_required", "Please continue with Google.")
     require_frontend_origin(request)
+    if path in {"signup", "resend", "recover", "verify"}:
+        flow = "recovery" if path == "recover" or body.get("type") == "recovery" else "signup"
+        operation = "attempt" if path == "verify" else "issue"
+        if not auth_store.email_challenge(str(body["email"]), flow, operation):
+            message = ("Request a new code. This one expired or reached the attempt limit."
+                       if operation == "attempt" else "Please wait a minute before requesting another code.")
+            raise typed_error(429, "challenge_limit", message)
+        if operation == "issue" and not auth_store.email_challenge(str(body["email"]), flow, "eligible"):
+            # Avoid a second Auth identity for Google users. Keep the response generic.
+            return {}
+    headers = {"apikey": key}
+    if access_token:
+        headers["Authorization"] = f"Bearer {access_token}"
     try:
-        result = httpx.post(f"{supabase_url.rstrip('/')}/auth/v1/{path}",
-                            headers={"apikey": key}, json=body, timeout=15)
+        send = httpx.put if path == "user" else httpx.post
+        result = send(f"{supabase_url.rstrip('/')}/auth/v1/{path}", headers=headers, json=body, timeout=15)
         if result.status_code == 429:
             raise typed_error(429, "rate_limit", "Too many attempts. Please wait before trying again.")
         if 400 <= result.status_code < 500:
+            if path == "recover" and result.json().get("error_code") == "user_not_found":
+                return {}
+            if path == "user":
+                raise typed_error(400, "reset_failed", "Request another code and use a different password.")
             if path in {"signup", "resend"}:
                 if result.json().get("error_code") == "user_already_exists":
                     return {}
@@ -1853,12 +1895,39 @@ def resend_email(payload: EmailChallenge, request: Request) -> PendingEmail:
     return PendingEmail()
 
 
-def email_session(result: dict, email: str, request: Request, response: Response, *, register=False) -> AuthResponse:
+def verified_identity(result: dict, email: str) -> str:
     identity = result.get("user") or {}
     if (not result.get("access_token") or not identity.get("email_confirmed_at")
             or not identity.get("id") or identity.get("email", "").lower() != email.lower()):
         raise typed_error(403, "unverified_email", "Verify your email to continue.")
-    user = auth_store.email_user(identity["id"], register=register)
+    return identity["id"]
+
+
+class ResetPassword(EmailChallenge):
+    code: str = Field(pattern=r"^[0-9]{6}$")
+    password: str = Field(min_length=15, max_length=72)
+
+
+@app.post("/api/auth/email/recover")
+def recover_password(payload: EmailChallenge, request: Request) -> PendingEmail:
+    email_provider(request, "recover", email=payload.email.lower())
+    return PendingEmail()
+
+
+@app.post("/api/auth/email/reset")
+def reset_password(payload: ResetPassword, request: Request, response: Response) -> dict[str, str]:
+    if len(payload.password.encode()) > 72:
+        raise typed_error(422, "password_length", "Use a password of at most 72 bytes.")
+    result = email_provider(request, "verify", type="recovery", email=payload.email.lower(), token=payload.code)
+    identity_id = verified_identity(result, payload.email)
+    auth_store.email_user(identity_id, register=False)
+    email_provider(request, "user", access_token=result["access_token"], password=payload.password)
+    response.headers["Cache-Control"] = "no-store"
+    return {"status": "reset"}
+
+
+def email_session(result: dict, email: str, request: Request, response: Response, *, register=False) -> AuthResponse:
+    user = auth_store.email_user(verified_identity(result, email), register=register)
     auth_store.revoke(request.cookies.get(AUTH_COOKIE_NAME))
     set_auth_cookie(response, auth_store.create_session(user["id"]))
     response.delete_cookie(PHOTO_COOKIE, path="/api/auth/me")

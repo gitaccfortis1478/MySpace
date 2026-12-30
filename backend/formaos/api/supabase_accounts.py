@@ -43,6 +43,11 @@ class SupabaseAuthStore:
                 detail={"code": "account_store_unavailable", "message": "Account storage is temporarily unavailable."},
             ) from exc
 
+    def email_challenge(self, address: str, flow: str, operation: str) -> bool:
+        return self._request("POST", "rpc/myspace_email_challenge", json={
+            "address": address, "flow": flow, "operation": operation,
+        }) is True
+
     def email_user(self, identity_id: str, *, register: bool) -> dict[str, str]:
         rows = self._request("POST", "rpc/myspace_email_profile", json={
             "identity_id": identity_id, "register_profile": register,
@@ -93,9 +98,14 @@ class SupabaseAuthStore:
         rows = self._request("GET", "yourspace_sessions", params={
             "token_hash": f"eq.{self._token_hash(token)}",
             "expires_at": f"gt.{datetime.now(UTC).isoformat()}",
-            "select": f"user:yourspace_users({PROFILE_FIELDS})",
+            "select": f"user:yourspace_users({PROFILE_FIELDS},google_sub)",
         })
-        return rows[0]["user"] if rows else None
+        if not rows or not rows[0]["user"]:
+            return None
+        user = rows[0]["user"]
+        if user.pop("google_sub", "") is None:
+            user["email_login"] = True
+        return user
 
     def revoke(self, token: str | None) -> None:
         if token:

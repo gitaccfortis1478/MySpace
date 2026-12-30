@@ -37,7 +37,7 @@ async function authResponse(response: Response) {
   return payload;
 }
 
-const emailEnabled = process.env.NEXT_PUBLIC_MYSPACE_EMAIL_AUTH === "1";
+type Mode = "login" | "signup" | "verify" | "recover" | "reset";
 
 export function LoginClient() {
   const router = useRouter();
@@ -51,32 +51,45 @@ export function LoginClient() {
   const agreed = terms && privacy;
   const [checkingSession, setCheckingSession] = useState(true);
   const [error, setError] = useState("");
-  const [mode, setMode] = useState<"login" | "signup" | "verify">("login");
+  const [emailEnabled, setEmailEnabled] = useState(false);
+  const [mode, setMode] = useState<Mode>("login");
+  const [notice, setNotice] = useState("");
   const [email, setEmail] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [sent, setSent] = useState(0);
   const [elapsed, setElapsed] = useState(0);
   const [code, setCode] = useState("");
-  const verifying = mode === "verify";
+  const recovering = mode === "recover" || mode === "reset";
+  const verifying = mode === "verify" || mode === "reset";
   const signingUp = mode === "signup";
+  const googleVisible = !verifying && !recovering;
+  function switchMode(option: Mode) {
+    setMode(option); setError(""); setNotice(""); setShowPassword(false); setCode("");
+  }
   useEffect(() => {
     if (!verifying) return;
     const timer = window.setInterval(() => setElapsed(Math.floor((Date.now() - sent) / 1000)), 1000);
     return () => window.clearInterval(timer);
   }, [sent, verifying]);
 
-  async function sendEmail(action: "signup" | "login" | "verify" | "resend", fields?: FormData) {
+  async function sendEmail(action: Mode | "resend", fields?: FormData) {
     if (loading) return;
     const agreements = { terms_accepted: terms, privacy_accepted: privacy };
     const password = fields?.get("password");
-    if (action === "signup" && password !== fields?.get("confirm")) {
+    if ((action === "signup" || action === "reset") && password !== fields?.get("confirm")) {
       setError("Passwords do not match.");
       return;
     }
-    const data = action === "signup" ? { name: fields?.get("name"), password, ...agreements }
+    if (typeof password === "string" && new TextEncoder().encode(password).length > 72) {
+      setError("Please use a password of at most 72 bytes.");
+      return;
+    }
+    const data = action === "reset" ? { code, password }
+      : action === "signup" ? { name: fields?.get("name"), password, ...agreements }
       : action === "verify" ? { code, ...agreements } : action === "login" ? { password } : {};
-    const path = action === "verify" || action === "resend" ? "email/" + action : action;
+    const path = action === "login" || action === "signup" ? action : "email/" + action;
     setLoading(true);
+    setNotice("");
     setError("");
     try {
       const result = await authResponse(await fetch(API_BASE + "/api/auth/" + path, {
@@ -84,8 +97,12 @@ export function LoginClient() {
         body: JSON.stringify({ email: email.trim(), ...data }),
       }));
       if (result.user) router.replace(next);
-      else if (result.status === "pending") {
-        setMode("verify"); setCode(""); setSent(Date.now()); setElapsed(0); setShowPassword(false);
+      else if (result.status === "reset") {
+        switchMode("login");
+        setNotice("Password updated. Sign in with your new password.");
+      } else if (result.status === "pending") {
+        switchMode(action === "recover" ? "reset" : "verify");
+        setSent(Date.now()); setElapsed(0);
       } else setError("Please try again.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Please try again.");
@@ -94,15 +111,26 @@ export function LoginClient() {
 
   useEffect(() => {
     let active = true;
-    fetch(API_BASE + "/api/auth/me", { credentials: "include" })
-      .then((response) => { if (active && response.ok) router.replace(next); })
+    void Promise.all([
+      fetch(API_BASE + "/api/auth/me", { credentials: "include", cache: "no-store" }),
+      fetch(API_BASE + "/api/auth/email/config", { cache: "no-store" })
+        .then(r => r.ok ? r.json() : null).catch(() => null),
+    ]).then(async ([response, config]) => {
+        if (!active) return;
+        setEmailEnabled(config?.enabled === true);
+        if (config?.enabled && searchParams.get("reset") === "1") {
+          setMode("recover");
+          if (response.ok) setEmail((await response.json()).user.email);
+        } else if (response.ok) router.replace(next);
+        else if (config?.enabled && searchParams.get("signup") === "1") setMode("signup");
+      })
       .catch(() => { if (active) setError("Unable to reach the sign-in service. Please try again."); })
       .finally(() => { if (active) setCheckingSession(false); });
     return () => { active = false; };
-  }, [next, router]);
+  }, [next, router, searchParams]);
 
   useEffect(() => {
-    if (!scriptReady || checkingSession || !agreed || verifying) return;
+    if (!scriptReady || checkingSession || !agreed || !googleVisible) return;
     let active = true;
     const container = button.current;
     async function setup() {
@@ -139,7 +167,7 @@ export function LoginClient() {
     }
     void setup();
     return () => { active = false; container?.replaceChildren(); };
-  }, [scriptReady, checkingSession, agreed, terms, privacy, next, router, verifying]);
+  }, [scriptReady, checkingSession, agreed, terms, privacy, next, router, googleVisible]);
 
   return (
     <>
@@ -164,16 +192,18 @@ export function LoginClient() {
         </div>
 
         <div className="auth-card">
-          {emailEnabled && !verifying && <div className="auth-mode-switch">
+          {emailEnabled && googleVisible && <div className="auth-mode-switch">
             {(["login", "signup"] as const).map(option => <button key={option} type="button"
               className={mode === option ? "active" : ""} aria-pressed={mode === option} disabled={loading}
-              onClick={() => { setMode(option); setError(""); setShowPassword(false); }}>
+              onClick={() => switchMode(option)}>
               {option === "login" ? "Log in" : "Sign up"}
             </button>)}
           </div>}
           {emailEnabled ? <div className="auth-card-heading">
-            <h2>{verifying ? "Verify your email" : signingUp ? "Create your account" : "Welcome back"}</h2>
-            {verifying && <p>Enter the six-digit code sent to {email}. It expires in 10 minutes.</p>}
+            <h2>{recovering ? "Reset your password" : verifying ? "Verify your email" : signingUp ? "Create your account" : "Welcome back"}</h2>
+            {signingUp && <p>Already use Google for MySpace? Continue with Google to keep your existing projects.</p>}
+            {mode === "recover" && <p>Enter the email you used to register. If you use Google, continue with Google instead.</p>}
+            {verifying && <p>If eligible, you’ll receive a six-digit code at <strong>{email}</strong>. It expires in 10 minutes.</p>}
           </div> : <div className="auth-card-heading">
             <h2>Your home starts here</h2>
             <p>To sign up or sign in with Google, review and accept both documents.</p>
@@ -186,28 +216,38 @@ export function LoginClient() {
                 pattern="[0-9]{6}" value={code} onChange={e => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} /></label>
               <span>{elapsed >= 600 ? "Code expired. Request a new one." :
                 "Time remaining " + Math.floor((600-elapsed)/60) + ":" + String((600-elapsed)%60).padStart(2,"0")}</span>
-              <button className="primary-button" disabled={loading || elapsed >= 600 || code.length !== 6}>Verify email</button>
-              <button className="secondary-button" type="button" disabled={loading || elapsed < 60}
-                onClick={() => void sendEmail("resend")}>{elapsed < 60 ? "Resend in " + (60-elapsed) + "s" : "Resend code"}</button>
-              <button className="secondary-button" type="button" disabled={loading}
-                onClick={() => { setMode("signup"); setError(""); setCode(""); }}>Change email</button>
             </> : <>
               {signingUp && <label>Full name<input name="name" autoComplete="name" required minLength={2} maxLength={80}/></label>}
               <label>Email address<input type="email" autoComplete="email" name="email" required maxLength={160}
                 disabled={loading} value={email} onChange={e => setEmail(e.target.value)}/></label>
-              <label>Password{signingUp && " (at least 15 characters)"}
+            </>}
+            {(mode === "login" || signingUp || mode === "reset") && <>
+              <label>{mode === "reset" ? "New password" : "Password"}{mode !== "login" && " (at least 15 characters)"}
                 <span className="auth-password-field">
                   <input type={showPassword ? "text" : "password"} required name="password"
-                    autoComplete={signingUp ? "new-password" : "current-password"} minLength={signingUp ? 15 : 8} maxLength={128}/>
+                    autoComplete={mode === "login" ? "current-password" : "new-password"} minLength={mode === "login" ? 8 : 15} maxLength={72}/>
                   <button type="button" onClick={() => setShowPassword(!showPassword)}>{showPassword ? "Hide" : "Show"}</button>
                 </span>
               </label>
-              {signingUp && <label>Confirm password<input type="password" required name="confirm" autoComplete="new-password"/></label>}
-              {!signingUp && <button className="primary-button" disabled={loading || checkingSession}>Log in with email</button>}
+              {mode !== "login" && <label>Confirm password<input type="password" required name="confirm" autoComplete="new-password"/></label>}
+              {mode === "login" && <>
+                <button className="primary-button" disabled={loading || checkingSession}>Log in with email</button>
+                <button className="auth-text-action" type="button" disabled={loading} onClick={() => switchMode("recover")}>Forgot password?</button>
+              </>}
             </>}
+            {mode === "recover" && <button className="primary-button" disabled={loading}>Send reset code</button>}
+            {verifying && <>
+              <button className="primary-button" disabled={loading || elapsed >= 600 || code.length !== 6}>{recovering ? "Reset password" : "Verify email"}</button>
+              <button className="secondary-button" type="button" disabled={loading || elapsed < 60}
+                onClick={() => void sendEmail(recovering ? "recover" : "resend")}>{elapsed < 60 ? "Resend in " + (60-elapsed) + "s" : "Resend code"}</button>
+              <button className="auth-text-action" type="button" disabled={loading}
+                onClick={() => switchMode(recovering ? "recover" : "signup")}>Change email</button>
+            </>}
+            {!googleVisible && <button className="auth-text-action" type="button" disabled={loading} onClick={() => switchMode("login")}>Back to login</button>}
+            {notice && <p role="status">{notice}</p>}
             {loading && <p role="status">Please wait…</p>}
           </form>}
-          {!verifying && <>
+          {googleVisible && <>
           {emailEnabled && !signingUp && <p className="auth-privacy">To continue with Google, accept both agreements below.</p>}
           <div className="ys-agreements">
             <label><input type="checkbox" required disabled={loading} checked={terms} onChange={(e) => setTerms(e.target.checked)} />
@@ -220,7 +260,7 @@ export function LoginClient() {
           {signingUp && <button type="submit" form="email-auth" className="primary-button" disabled={!agreed || loading || checkingSession}>Create account</button>}
           {!agreed && <button className="ys-google-wait" type="button" disabled>Continue with Google</button>}
           <div ref={button} aria-label="Continue with Google" hidden={loading || !agreed} />
-          {agreed && (checkingSession || !scriptReady || loading) ? <p role="status">{loading ? "Signing you in..." : "Loading sign-in..."}</p> : null}
+          {agreed && !loading && (checkingSession || !scriptReady) ? <p role="status">Loading Google sign-in…</p> : null}
           </>}
           {error ? <p className="auth-error" role="alert">{error}</p> : null}
           {!emailEnabled &&

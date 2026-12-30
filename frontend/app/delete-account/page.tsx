@@ -86,7 +86,7 @@ export default function DeleteAccountPage() {
         <li>All projects, drafts, uploaded photos, generated images, revisions, chats and shopping lists.</li>
         <li>Your profile, settings and sign-in sessions on every device. Signing in again creates a new account.</li>
       </ul>
-      <p>Your Google account stays intact. Downloads, copies on other devices and separately hosted 3D worlds may remain. Our <Link href="/privacy-policy#account" target="_blank" rel="noopener">Privacy Policy</Link> explains retention and how to request further removal.</p>
+      <p>Your MySpace sign-in credentials are removed. Your Google account stays intact. Downloads, copies on other devices and separately hosted 3D worlds may remain. Our <Link href="/privacy-policy#account" target="_blank" rel="noopener">Privacy Policy</Link> explains retention and how to request further removal.</p>
       <form onSubmit={remove}>
         <label htmlFor="delete-email">Enter your sign-in email to confirm</label>
         <input id="delete-email" type="email" required autoComplete="off" disabled={busy} value={email} onChange={(e) => setEmail(e.target.value)} />

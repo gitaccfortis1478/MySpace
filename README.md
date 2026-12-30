@@ -66,6 +66,37 @@ use `npm run dev` for local app development.
 
 ## Backend
 
+### Email sign-in with Supabase Auth and Resend
+
+The site checks `GET /api/auth/email/config` at login. Google remains available
+when email is disabled. No frontend key or email-specific build variable is needed.
+
+1. After the existing account, project and account deletion migrations, run
+   [email profiles](supabase/migrations/20261230000000_email_profiles.sql) and
+   [email challenges](supabase/migrations/20261230000001_email_challenges.sql)
+   in order, once each, in the Supabase SQL Editor. The first migration stops if
+   multiple profiles share a normalised email. Review any conflicts individually.
+   Never combine Google and email accounts based only on their email addresses.
+2. Verify `myspace.design` in Resend. Create a sending-only API key for this domain.
+   In Supabase Authentication, configure [custom SMTP](https://resend.com/docs/send-with-smtp)
+   with host `smtp.resend.com`, port `465`, username `resend` and the Resend API key
+   as password. Use sender name `MySpace`, address `contact@myspace.design` and
+   a 60-second minimum interval. Keep the key out of the repository and frontend.
+3. In Supabase Authentication, enable email signups and **Confirm email**.
+   Set the email OTP length to 6 and expiry to 600 seconds. Paste the HTML for
+   [Confirm signup](supabase/templates/confirm-signup.html) and
+   [Reset Password](supabase/templates/reset-password.html) into the matching
+   [email templates](https://supabase.com/docs/guides/auth/auth-email-templates).
+   Both use the numeric token. Review Auth rate limits for the backend's shared IP.
+4. Deploy both services. Set `SUPABASE_PUBLISHABLE_KEY` on the Render backend
+   to the project's publishable key, keeping the existing secret key separate.
+   Set `MYSPACE_EMAIL_AUTH=1` on the backend when ready. To disable email, set it to 0.
+5. Check [email availability](https://api.myspace.design/api/auth/email/config)
+   for `{"enabled":true}`. This verifies provider settings and database functions,
+   with delivery checked separately. Use a disposable mailbox to test signup,
+   resend, login, password reset, prior session invalidation and account deletion.
+   Check that an existing Google account still sees its projects.
+
 ### Google accounts on Supabase
 
 For account deletion, apply [the deletion migration](supabase/migrations/20261221000000_delete_account.sql)

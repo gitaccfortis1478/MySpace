@@ -3183,6 +3183,28 @@ body {
   box-shadow: 0 0 0 3px rgba(47, 91, 60, 0.1);
 }
 
+#email-auth input { width: 100%; min-width: 0; box-sizing: border-box; }
+#email-auth input[autocomplete="one-time-code"] {
+  text-align: center;
+  font-size: 1.45rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .38em;
+}
+.auth-card-heading p { overflow-wrap: anywhere; }
+.auth-text-action, .auth-password-link a {
+  border: 0;
+  background: transparent;
+  color: #28583d;
+  font-weight: 650;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: .22em;
+}
+.auth-password-link { margin: 20px 0; }
+.auth-card #email-auth + .auth-privacy { margin-top: 24px; }
+.auth-card .primary-button + .ys-google-wait,
+.auth-card .primary-button + [aria-label="Continue with Google"] { margin-top: 16px; }
+
 .auth-password-field {
   position: relative;
   display: block;

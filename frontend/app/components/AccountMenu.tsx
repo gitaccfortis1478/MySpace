@@ -11,6 +11,7 @@ export type StoredHomeowner = {
   id: string;
   name: string;
   email: string;
+  email_login?: boolean;
   picture?: string | null;
   location?: string;
   home_type?: string;
@@ -104,7 +105,7 @@ export function AccountMenu({ homeowner, onSave }: {
       });
       const payload = await response.json();
       if (!response.ok || !payload.user) throw new Error(payload.detail?.message || "Could not update your profile.");
-      onSave({ ...payload.user, picture: homeowner.picture });
+      onSave({ ...payload.user, picture: homeowner.picture, email_login: homeowner.email_login });
       closeProfile();
     } catch (caught) {
       setProfileError(caught instanceof Error ? caught.message : "Could not update your profile.");
@@ -168,6 +169,7 @@ export function AccountMenu({ homeowner, onSave }: {
           {profileError ? <p className="workspace-error" role="alert">{profileError}</p> : null}
           <div className="ys-profile-actions"><button className="secondary-button" type="button" onClick={closeProfile}>Cancel</button><button className="primary-button" type="submit" disabled={profileSaving}>{profileSaving ? "Saving..." : "Save profile"}</button></div>
         </form>
+        {homeowner.email_login && <p className="auth-password-link"><Link href="/login?reset=1" onClick={closeProfile}>Change password by email</Link></p>}
         <div className="ys-account-removal">
           <strong>Delete account</strong>
           <p>Permanently remove your account and all your projects.</p>

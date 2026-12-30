@@ -12,14 +12,14 @@ export default function TermsPage() {
     sections={[
       ["introduction", "Introduction", <>
         <p>These terms cover the MySpace website, account, design tools and related services at www.myspace.design. “We” and “us” refer to the operator identified in <a href="#contact">section 24</a>.</p>
-        <p>Before signing up or signing in with Google, you must check both boxes to agree to these Terms and Conditions and our <Link href="/privacy-policy">Privacy Policy</Link>. If you disagree, please do not use the services.</p>
+        <p>Before registering by email or continuing with Google, you must check both boxes to agree to these Terms and Conditions and our <Link href="/privacy-policy">Privacy Policy</Link>. If you disagree, please do not use the services.</p>
       </>],
       ["services", "What MySpace offers", <p>MySpace helps you plan and visualise residential spaces. You can describe a room, provide measurements and photos, explore layouts, revise AI images and compare furniture, finishes and estimated costs. Some features depend on availability, location or the stage of development.</p>],
       ["eligibility", "Eligibility", <>
         <p>You must be at least 18 and legally competent to contract to open and manage an account. Provide accurate information and use MySpace lawfully.</p>
         <p>A parent or legal guardian may plan a room for a child using the adult’s own account. The adult must control the account and supervise any involvement by the child. Do not submit a child’s personal details or identifiable images.</p>
       </>],
-      ["security", "Account security", <p>Use your own Google account. Protect your credentials, sign out on shared devices and report suspected unauthorised access promptly to <ContactEmail />. You are responsible for authorised activity on your account. We may verify ownership or temporarily restrict access to address fraud, misuse or security risks.</p>],
+      ["security", "Account security", <p>Use your own email address or Google account. Email registration requires a verification code. Keep your password and one-time codes private. Protect your credentials, sign out on shared devices and report suspected unauthorised access promptly to <ContactEmail />. You are responsible for authorised activity on your account. We may verify ownership or temporarily restrict access to address fraud, misuse or security risks.</p>],
       ["ai", "AI designs and recommendations", <>
         <p>AI can misread photos, invent objects and misrepresent colours, materials, clearances and dimensions. Similar inputs can produce different results, and other users may receive similar designs.</p>
         <p>Check important details independently before buying anything or changing your home. A convincing image cannot establish that a design is feasible, safe or compliant with building requirements.</p>
